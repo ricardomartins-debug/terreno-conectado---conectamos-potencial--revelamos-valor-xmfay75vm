@@ -336,6 +336,8 @@ export function guessColumnMapping(headers: string[]): ColumnMapping {
     development: -1,
   }
 
+  let avaliacaoIdx = -1
+
   headers.forEach((h, idx) => {
     const rawClean = String(h || '')
       .trim()
@@ -386,12 +388,15 @@ export function guessColumnMapping(headers: string[]): ColumnMapping {
       mapping.sold_price = idx
     } else if (
       mapping.table_price === -1 &&
-      (nh.includes('tabela') ||
-        nh.includes('valor') ||
-        nh.includes('preco') ||
-        nh.includes('avaliacao'))
+      !nh.includes('avaliacao') &&
+      (nh.includes('tabela') || nh.includes('valor') || nh.includes('preco'))
     ) {
+      // Avaliação (laudo/banco) não é preço de venda: só entra como fallback
+      // (ex.: Arbos "Avaliação (R$)" antes de "Valor (R$)"; Granví "AVALIAÇÃO"
+      // antes de "UNIDADE VALOR").
       mapping.table_price = idx
+    } else if (avaliacaoIdx === -1 && nh.includes('avaliacao')) {
+      avaliacaoIdx = idx
     } else if (
       mapping.development !== undefined &&
       mapping.development === -1 &&
@@ -401,8 +406,10 @@ export function guessColumnMapping(headers: string[]): ColumnMapping {
     } else if (
       mapping.block !== undefined &&
       mapping.block === -1 &&
-      (nh.includes('bloco') || nh.includes('quadra'))
+      (nh.includes('bloco') || nh.includes('quadra') || nh.includes('torre'))
     ) {
+      // TORRE é agrupador (como BLOCO), não o número da unidade
+      // (ex.: Barra Home "TORRE | UNIDADE" → A + A-1504).
       mapping.block = idx
     } else if (
       mapping.unit_identifier === -1 &&
@@ -410,7 +417,6 @@ export function guessColumnMapping(headers: string[]): ColumnMapping {
         nh.includes('apto') ||
         nh.includes('lote') ||
         nh.includes('identificador') ||
-        nh.includes('torre') ||
         nh.includes('numero'))
     ) {
       mapping.unit_identifier = idx
@@ -421,6 +427,9 @@ export function guessColumnMapping(headers: string[]): ColumnMapping {
       mapping.status = idx
     }
   })
+
+  // Sem coluna de preço de venda: usa a de avaliação como último recurso
+  if (mapping.table_price === -1 && avaliacaoIdx >= 0) mapping.table_price = avaliacaoIdx
 
   return mapping
 }
@@ -449,10 +458,17 @@ export function convertRowsToUnits(
     const blockVal = mapping.block !== undefined ? getVal(mapping.block) : ''
     const developmentVal = mapping.development !== undefined ? getVal(mapping.development) : ''
     const rawUnitId = getVal(mapping.unit_identifier)
-    // Identificador da unidade: UNIDADE + BLOCO quando houver (ex.: "Bloco 2 - 101")
-    const fullUnitId = blockVal
-      ? `Bloco ${blockVal} - ${rawUnitId || `Unidade ${rowIdx + 1}`}`
-      : rawUnitId || `Unidade ${rowIdx + 1}`
+    // Identificador da unidade: UNIDADE + BLOCO quando houver (ex.: "Bloco 2 - 101").
+    // Se a unidade já traz o bloco/torre como prefixo ("A-1504"), não repete.
+    const unitAlreadyHasBlock =
+      !!blockVal &&
+      !!rawUnitId &&
+      normalizeHeader(rawUnitId).startsWith(normalizeHeader(blockVal)) &&
+      /^[\s\-/–]/.test(rawUnitId.slice(blockVal.length))
+    const fullUnitId =
+      blockVal && !unitAlreadyHasBlock
+        ? `Bloco ${blockVal} - ${rawUnitId || `Unidade ${rowIdx + 1}`}`
+        : rawUnitId || `Unidade ${rowIdx + 1}`
     const rawStatus = getVal(mapping.status)
     const normStatus = normalizeHeader(rawStatus)
 
