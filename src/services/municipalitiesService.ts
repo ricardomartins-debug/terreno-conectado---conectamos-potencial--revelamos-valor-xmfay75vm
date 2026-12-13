@@ -1,5 +1,6 @@
 import pb from '@/lib/pocketbase/client'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { normalizeUf } from '@/services/municipalityImportParser'
 
 /** Registro da coleção municipalities (base carregada só por importação do usuário). */
 export interface MunicipalityRecord {
@@ -97,6 +98,32 @@ export async function autocompleteMunicipalities(
   return result.items
 }
 
+/**
+ * Tetos MCMV de um município pelo nome exato (sem acento/caixa) e UF.
+ * Retorna null se o município não estiver na base importada ou em caso de erro.
+ */
+export async function findMunicipalityLimits(
+  city: string,
+  uf?: string,
+): Promise<MunicipalityRecord | null> {
+  const norm = (v: string) =>
+    String(v || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim()
+  const target = norm(city)
+  if (!target) return null
+  try {
+    // UF pode vir como nome ("Paraná") no cadastro: normaliza para a sigla
+    const sigla = uf ? normalizeUf(uf) : ''
+    const items = await autocompleteMunicipalities(city.trim(), sigla || undefined, 50)
+    return items.find((m) => norm(m.name) === target) || null
+  } catch {
+    return null
+  }
+}
+
 /** Verifica se a base de municípios já foi importada (evita autocomplete vazio). */
 export async function hasMunicipalityData(): Promise<boolean> {
   try {
@@ -134,6 +161,7 @@ export async function importMunicipalities(
     population: number
     mcmv_faixa2_limit: number
     mcmv_faixa3_limit: number
+    mcmv_faixa4_limit: number
   }[],
   onProgress?: (done: number, total: number) => void,
 ): Promise<MunicipalityImportSummary> {

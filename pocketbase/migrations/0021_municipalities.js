@@ -4,7 +4,7 @@
 // Planilha). Nenhum dado de município é semeado aqui.
 //
 // Colunas: name (município), uf, population, mcmv_faixa2_limit, mcmv_faixa3_limit,
-// mcmv_faixa4_limit (fixo R$ 600.000, gravado como constante na importação).
+// mcmv_faixa4_limit (lido da planilha oficial, coluna VR_LIMITE_OP_ESPECIAIS_CLASSE_MEDIA).
 //
 // Regras de acesso:
 // - Leitura: qualquer usuário autenticado (admin/gestor/colaborador/consulta/parceiro

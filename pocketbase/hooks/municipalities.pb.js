@@ -114,8 +114,9 @@ routerAdd('POST', '/backend/v1/municipalities/import', (e) => {
 
   const body = e.requestInfo().body || {}
   const items = Array.isArray(body.items) ? body.items : []
-  // Teto MCMV Faixa 4 é fixo (R$ 600.000) — constante da regra de negócio
-  const faixa4 = Number(body.mcmv_faixa4_limit) > 0 ? Number(body.mcmv_faixa4_limit) : 600000
+  // Teto MCMV Faixa 4 vem por linha da planilha oficial (VR_LIMITE_OP_ESPECIAIS_CLASSE_MEDIA);
+  // R$ 600.000 só quando a linha não traz o valor (planilhas antigas sem a coluna).
+  const faixa4Default = Number(body.mcmv_faixa4_limit) > 0 ? Number(body.mcmv_faixa4_limit) : 600000
 
   if (items.length === 0) {
     return e.json(400, { message: 'Nenhum município enviado para importação.' })
@@ -140,6 +141,7 @@ routerAdd('POST', '/backend/v1/municipalities/import', (e) => {
     const population = parseInt(String(raw.population || '0'), 10) || 0
     const faixa2 = Number(String(raw.mcmv_faixa2_limit || '0').replace(',', '.')) || 0
     const faixa3 = Number(String(raw.mcmv_faixa3_limit || '0').replace(',', '.')) || 0
+    const faixa4 = Number(String(raw.mcmv_faixa4_limit || '0').replace(',', '.')) || faixa4Default
 
     if (!name || !uf || uf.length > 2) {
       errorCount++

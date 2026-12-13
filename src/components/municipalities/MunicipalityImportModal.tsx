@@ -25,12 +25,11 @@ import {
   buildMunicipalityPreview,
   detectMunicipalityHeaderRow,
   guessMunicipalityMapping,
+  MCMV_FAIXA4_FALLBACK,
 } from '@/services/municipalityImportParser'
 import type { MunicipalityColumnMapping } from '@/services/municipalityImportParser'
 import { importMunicipalities } from '@/services/municipalitiesService'
 import type { MunicipalityImportSummary } from '@/services/municipalitiesService'
-
-const MCMV_FAIXA4_FIXO = 600000
 
 interface MunicipalityImportModalProps {
   isOpen: boolean
@@ -57,6 +56,7 @@ export function MunicipalityImportModal({
     population: -1,
     faixa2: -1,
     faixa3: -1,
+    faixa4: -1,
   })
   const [preview, setPreview] = useState<ReturnType<typeof buildMunicipalityPreview> | null>(null)
   const gridRef = useRef<string[][]>([])
@@ -75,7 +75,7 @@ export function MunicipalityImportModal({
     setPreview(null)
     setSummary(null)
     setProgress(null)
-    setMapping({ name: -1, uf: -1, population: -1, faixa2: -1, faixa3: -1 })
+    setMapping({ name: -1, uf: -1, population: -1, faixa2: -1, faixa3: -1, faixa4: -1 })
     setHeaderRowIndex(0)
   }
 
@@ -139,7 +139,7 @@ export function MunicipalityImportModal({
       if (result.errors === 0) {
         toast({
           title: 'Importação concluída',
-          description: `${result.created} municípios criados e ${result.updated} atualizados (Faixa 4 fixa em ${formatCurrency(MCMV_FAIXA4_FIXO)}).`,
+          description: `${result.created} municípios criados e ${result.updated} atualizados com os tetos MCMV da planilha.`,
         })
       } else {
         toast({
@@ -179,8 +179,9 @@ export function MunicipalityImportModal({
     { field: 'name', label: 'Município', required: true },
     { field: 'uf', label: 'UF', required: true },
     { field: 'population', label: 'População' },
-    { field: 'faixa2', label: 'Teto MCMV Faixa 2' },
-    { field: 'faixa3', label: 'Teto MCMV Faixa 3' },
+    { field: 'faixa2', label: 'Teto MCMV Faixas 1 e 2 (renda até R$ 5.000)' },
+    { field: 'faixa3', label: 'Teto MCMV Faixa 3 (renda até R$ 9.600)' },
+    { field: 'faixa4', label: 'Teto MCMV Faixa 4 (Classe Média)' },
   ]
 
   const sampleRows = preview?.rows.slice(0, 5) || []
@@ -202,9 +203,9 @@ export function MunicipalityImportModal({
             Importar Municípios
           </DialogTitle>
           <DialogDescription>
-            Planilha oficial (TABELA MUNICÍPIOS). Colunas usadas: Município, UF, População, Teto
-            MCMV Faixa 2 e Faixa 3. O teto da Faixa 4 é gravado fixo em{' '}
-            {formatCurrency(MCMV_FAIXA4_FIXO)} para todos os municípios.
+            Planilha oficial (TABELA MUNICÍPIOS). Colunas usadas: Município, UF, População e os
+            tetos MCMV das Faixas 1/2, 3 e 4 (Classe Média). Se a planilha não trouxer a coluna da
+            Faixa 4, é usado {formatCurrency(MCMV_FAIXA4_FALLBACK)}.
           </DialogDescription>
         </DialogHeader>
 
@@ -311,9 +312,13 @@ export function MunicipalityImportModal({
                         <td className="px-2 py-1">
                           {mapping.faixa3 >= 0 ? row[mapping.faixa3] || '' : ''}
                         </td>
-                        <td className="px-2 py-1 text-slate-400 italic">
-                          {formatCurrency(MCMV_FAIXA4_FIXO)}
-                        </td>
+                        {mapping.faixa4 >= 0 ? (
+                          <td className="px-2 py-1">{row[mapping.faixa4] || ''}</td>
+                        ) : (
+                          <td className="px-2 py-1 text-slate-400 italic">
+                            {formatCurrency(MCMV_FAIXA4_FALLBACK)}
+                          </td>
+                        )}
                       </tr>
                     )
                   })}

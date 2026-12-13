@@ -2,8 +2,12 @@
 // estrutura: nenhum dado de município vive neste arquivo; as linhas entram
 // SOMENTE pela importação do usuário na interface.
 //
-// Colunas esperadas (TABELA MUNICÍPIOS): B = UF, D = Município, I = População,
-// AA = Teto MCMV Faixa 2, AB = Teto MCMV Faixa 3. Faixa 4 é fixo (R$ 600.000).
+// Colunas esperadas (TABELA MUNICÍPIOS oficial, Res. CCFGTS):
+//   B = SG_UF, D = NO_MUNICIPIO, I = POPULAÇÃO - ESTIMATIVA,
+//   AA = VLR_LIMITE_HAB_POPULAR_ATE_5000            → teto Faixas 1 e 2 (renda até R$ 5.000)
+//   AB = VLR_LIMITE_HAB_POPULAR_ACIMA_5000_ATÉ_9600 → teto Faixa 3
+//   R  = VR_LIMITE_OP_ESPECIAIS_CLASSE_MEDIA        → teto Faixa 4 (Classe Média)
+// O teto vem sempre da planilha; R$ 600.000 só é usado se a coluna da Faixa 4 faltar.
 import { parseFlexibleNumber, normalizeHeader } from '@/services/salesTableImportService'
 
 export interface MunicipalityColumnMapping {
@@ -12,7 +16,11 @@ export interface MunicipalityColumnMapping {
   population: number
   faixa2: number
   faixa3: number
+  faixa4: number
 }
+
+/** Teto Faixa 4 usado apenas quando a planilha não traz a coluna de Classe Média */
+export const MCMV_FAIXA4_FALLBACK = 600000
 
 export interface MunicipalityParsedRow {
   name: string
@@ -20,6 +28,7 @@ export interface MunicipalityParsedRow {
   population: number
   mcmv_faixa2_limit: number
   mcmv_faixa3_limit: number
+  mcmv_faixa4_limit: number
 }
 
 export interface MunicipalityFilePreview {
@@ -36,8 +45,52 @@ const FIELD_KEYWORDS: Record<keyof MunicipalityColumnMapping, string[]> = {
   name: ['municipio', 'cidade', 'nome do municipio', 'nome'],
   uf: ['uf', 'estado', 'sigla uf', 'unidade federativa'],
   population: ['populacao', 'pop', 'habitantes', 'pop. estimada', 'populacao estimada'],
-  faixa2: ['faixa 2', 'faixa2', 'teto faixa 2', 'mcmv faixa 2', 'limite faixa 2'],
-  faixa3: ['faixa 3', 'faixa3', 'teto faixa 3', 'mcmv faixa 3', 'limite faixa 3'],
+  faixa2: [
+    'faixa 2',
+    'faixa2',
+    'teto faixa 2',
+    'mcmv faixa 2',
+    'limite faixa 2',
+    'limite_hab_popular_ate_5000',
+  ],
+  faixa3: [
+    'faixa 3',
+    'faixa3',
+    'teto faixa 3',
+    'mcmv faixa 3',
+    'limite faixa 3',
+    'limite_hab_popular_acima_5000',
+  ],
+  faixa4: [
+    'faixa 4',
+    'faixa4',
+    'teto faixa 4',
+    'mcmv faixa 4',
+    'limite faixa 4',
+    'classe_media',
+    'classe media',
+  ],
+}
+
+/**
+ * Cabeçalhos exatos da planilha oficial (normalizados) — têm prioridade sobre as
+ * palavras-chave. Sem isso, "municipio" casava CO_MUNICIPIO_COP (código numérico)
+ * no lugar de NO_MUNICIPIO, e "pop" casava VR_LIMITE_HAB_POPULAR_ANTERIOR no lugar
+ * da população.
+ */
+const OFFICIAL_HEADERS: Partial<Record<keyof MunicipalityColumnMapping, (h: string) => boolean>> = {
+  name: (h) => h === 'no_municipio',
+  uf: (h) => h === 'sg_uf',
+  population: (h) => h.startsWith('populacao'),
+  faixa2: (h) => h === 'vlr_limite_hab_popular_ate_5000',
+  faixa3: (h) => h.startsWith('vlr_limite_hab_popular_acima_5000'),
+  faixa4: (h) => h.startsWith('vr_limite_op_especiais_classe_media'),
+}
+
+/** Cabeçalhos que nunca são o campo, mesmo contendo a palavra-chave */
+const EXCLUDED_HEADERS: Partial<Record<keyof MunicipalityColumnMapping, (h: string) => boolean>> = {
+  name: (h) => h.startsWith('co_') || h.includes('codigo'),
+  population: (h) => h.includes('limite') || h.includes('popular'),
 }
 
 /** Índice de uma letra de coluna (A=0, B=1, ... AA=26, AB=27). */
@@ -96,15 +149,23 @@ export function guessMunicipalityMapping(
     population: -1,
     faixa2: -1,
     faixa3: -1,
+    faixa4: -1,
   }
 
   // 1) Por similaridade de cabeçalho
   ;(Object.keys(FIELD_KEYWORDS) as (keyof MunicipalityColumnMapping)[]).forEach((field) => {
+    const official = OFFICIAL_HEADERS[field]
+    const officialIdx = official ? normalized.findIndex((h) => !!h && official(h)) : -1
+    if (officialIdx >= 0) {
+      mapping[field] = officialIdx
+      return
+    }
     const keywords = FIELD_KEYWORDS[field]
+    const excluded = EXCLUDED_HEADERS[field]
     let best = -1
     let bestLen = -1
     normalized.forEach((h, i) => {
-      if (!h) return
+      if (!h || excluded?.(h)) return
       if (keywords.some((k) => h === k || h.includes(k)) && h.length > bestLen) {
         best = i
         bestLen = h.length
@@ -115,7 +176,7 @@ export function guessMunicipalityMapping(
 
   // Evitar colisão: se dois campos apontam para a mesma coluna, mantém o mais específico
   const seen: Record<number, keyof MunicipalityColumnMapping | undefined> = {}
-  ;(['name', 'uf', 'population', 'faixa2', 'faixa3'] as const).forEach((f) => {
+  ;(['name', 'uf', 'population', 'faixa2', 'faixa3', 'faixa4'] as const).forEach((f) => {
     const idx = mapping[f]
     if (idx >= 0) {
       if (seen[idx]) {
@@ -146,6 +207,8 @@ export function guessMunicipalityMapping(
     mapping.faixa2 = colLetterToIndex('AA')
   if (mapping.faixa3 < 0 && hasLetters(colLetterToIndex('AB')))
     mapping.faixa3 = colLetterToIndex('AB')
+  if (mapping.faixa4 < 0 && hasLetters(colLetterToIndex('R')))
+    mapping.faixa4 = colLetterToIndex('R')
 
   return mapping
 }
@@ -241,6 +304,8 @@ export function buildMunicipalityPreview(
       mapping.population >= 0 ? Math.round(parseFlexibleNumber(row[mapping.population])) : 0
     const faixa2 = mapping.faixa2 >= 0 ? parseFlexibleNumber(row[mapping.faixa2]) : 0
     const faixa3 = mapping.faixa3 >= 0 ? parseFlexibleNumber(row[mapping.faixa3]) : 0
+    const faixa4Raw = mapping.faixa4 >= 0 ? parseFlexibleNumber(row[mapping.faixa4]) : 0
+    const faixa4 = faixa4Raw > 0 ? faixa4Raw : MCMV_FAIXA4_FALLBACK
 
     if (!name) {
       invalidCount++
@@ -261,6 +326,7 @@ export function buildMunicipalityPreview(
       population,
       mcmv_faixa2_limit: faixa2,
       mcmv_faixa3_limit: faixa3,
+      mcmv_faixa4_limit: faixa4,
     })
   })
 

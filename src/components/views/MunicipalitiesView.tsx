@@ -107,8 +107,8 @@ export function MunicipalitiesView() {
             Municípios
           </h1>
           <p className="text-xs text-brand-grafite-muted mt-0.5">
-            Base de municípios do Brasil com população e tetos MCMV por faixa (Faixa 4 fixa em{' '}
-            {formatCurrency(600000)}).
+            Base de municípios do Brasil com população e tetos MCMV por faixa, conforme a Tabela de
+            Municípios oficial importada.
           </p>
         </div>
         {isAdmin && (

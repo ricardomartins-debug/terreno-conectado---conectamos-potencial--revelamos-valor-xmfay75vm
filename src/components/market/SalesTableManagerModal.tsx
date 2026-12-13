@@ -42,6 +42,10 @@ import type {
 } from '@/types/market'
 import { SalesTableImportModal } from './SalesTableImportModal'
 import { DevelopmentPriceSummaryCard } from './DevelopmentPriceSummaryCard'
+import type { McmvInfo } from './DevelopmentPriceSummaryCard'
+import { classifyMcmvFaixa } from '@/lib/mcmvFaixa'
+import { findMunicipalityLimits } from '@/services/municipalitiesService'
+import type { MunicipalityRecord } from '@/services/municipalitiesService'
 import { CategoryBadge } from './CategoryColorBadge'
 import { getMainCategoryOfDevelopment } from '@/lib/developmentCategoryColors'
 import { computeDevelopmentPriceSummary } from '@/services/developmentService'
@@ -89,6 +93,35 @@ export function SalesTableManagerModal({
 
   // Resumo de valores (versão vigente) — reutiliza o cálculo da Análise de Mercado
   const priceSummary = useMemo(() => computeDevelopmentPriceSummary(tables), [tables])
+
+  // Tetos MCMV do município do empreendimento (Tabela de Municípios importada)
+  const [municipality, setMunicipality] = useState<MunicipalityRecord | null>(null)
+  const [municipalityLoading, setMunicipalityLoading] = useState(false)
+  React.useEffect(() => {
+    if (!open || !development.city) {
+      setMunicipality(null)
+      return
+    }
+    let cancelled = false
+    setMunicipalityLoading(true)
+    findMunicipalityLimits(development.city, development.state)
+      .then((m) => !cancelled && setMunicipality(m))
+      .finally(() => !cancelled && setMunicipalityLoading(false))
+    return () => {
+      cancelled = true
+    }
+  }, [open, development.city, development.state])
+
+  // Enquadramento MCMV: SEMPRE pelo preço médio de tabela (nunca "a partir de")
+  const mcmvInfo = useMemo<McmvInfo | null>(() => {
+    if (!development.city) return null
+    const label = development.state ? `${development.city}/${development.state}` : development.city
+    return {
+      municipalityLabel: label,
+      loading: municipalityLoading,
+      classification: classifyMcmvFaixa(priceSummary?.tableAvg ?? 0, municipality),
+    }
+  }, [development.city, development.state, municipality, municipalityLoading, priceSummary])
 
   // Ao abrir ou trocar de empreendimento, se existirem versões anteriores, carrega as unidades da última versão como base
   React.useEffect(() => {
@@ -286,7 +319,11 @@ export function SalesTableManagerModal({
           </DialogHeader>
 
           {/* Resumo de valores da versão vigente (média, R$/m² e faixa) */}
-          <DevelopmentPriceSummaryCard summary={priceSummary} hasTables={tables.length > 0} />
+          <DevelopmentPriceSummaryCard
+            summary={priceSummary}
+            hasTables={tables.length > 0}
+            mcmv={mcmvInfo}
+          />
 
           {/* Conteúdo Aba 1: Geração / Edição de Versão */}
           {activeTab === 'current' && (

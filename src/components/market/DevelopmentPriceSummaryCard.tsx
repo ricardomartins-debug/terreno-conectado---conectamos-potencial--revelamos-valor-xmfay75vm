@@ -1,10 +1,40 @@
-import { TrendingUp, Home, Tag, Hash, Ruler } from 'lucide-react'
+import { TrendingUp, Home, Tag, Hash, Ruler, Landmark } from 'lucide-react'
 import type { DevelopmentPriceSummary } from '@/services/developmentService'
+import type { McmvClassification } from '@/lib/mcmvFaixa'
 import { formatCurrency, formatCurrencyCompact } from '@/lib/formatters'
+
+/** Enquadramento MCMV pelo preço médio (tetos da Tabela de Municípios). */
+export interface McmvInfo {
+  /** "Londrina/PR" */
+  municipalityLabel: string
+  /** null quando o município não foi encontrado na base importada */
+  classification: McmvClassification | null
+  loading?: boolean
+}
 
 interface DevelopmentPriceSummaryCardProps {
   summary: DevelopmentPriceSummary | null
   hasTables: boolean
+  mcmv?: McmvInfo | null
+}
+
+function McmvRow({ mcmv }: { mcmv: McmvInfo }) {
+  const c = mcmv.classification
+  let text: string
+  if (mcmv.loading) text = `Buscando tetos MCMV de ${mcmv.municipalityLabel}…`
+  else if (!c)
+    text = `Sem tetos MCMV para ${mcmv.municipalityLabel} — importe a Tabela de Municípios.`
+  else if (c.faixa === 'Acima do MCMV')
+    text = `Acima do MCMV: preço médio ${formatCurrency(c.precoMedio)} acima do teto da Faixa 4 em ${mcmv.municipalityLabel}.`
+  else
+    text = `${c.faixa}: preço médio ${formatCurrency(c.precoMedio)} ≤ teto ${formatCurrency(c.teto)} em ${mcmv.municipalityLabel}.`
+  return (
+    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+      <Landmark className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+      <span className="font-semibold text-slate-700 dark:text-slate-300">Enquadramento MCMV</span>
+      <span>• {text}</span>
+    </div>
+  )
 }
 
 /**
@@ -15,6 +45,7 @@ interface DevelopmentPriceSummaryCardProps {
 export function DevelopmentPriceSummaryCard({
   summary,
   hasTables,
+  mcmv,
 }: DevelopmentPriceSummaryCardProps) {
   // Sem tabela alguma: aviso simples
   if (!hasTables) {
@@ -125,6 +156,8 @@ export function DevelopmentPriceSummaryCard({
           </div>
         )}
       </div>
+
+      {mcmv && <McmvRow mcmv={mcmv} />}
     </div>
   )
 }
