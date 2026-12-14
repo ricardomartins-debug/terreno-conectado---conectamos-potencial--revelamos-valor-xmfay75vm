@@ -41,7 +41,11 @@ import type {
   DevelopmentStage,
   SalesUnitItem,
 } from '@/types/market'
-import { developmentsService, developmentSalesTablesService } from '@/services/developmentService'
+import {
+  developmentsService,
+  developmentSalesTablesService,
+  computeDevelopmentPriceSummary,
+} from '@/services/developmentService'
 import { DevelopmentModal } from '@/components/market/DevelopmentModal'
 import { SalesTableManagerModal } from '@/components/market/SalesTableManagerModal'
 import {
@@ -58,6 +62,9 @@ import { DEVELOPMENT_CATEGORY_COLORS } from '@/lib/developmentCategoryColors'
 import { CategoryBadge } from '@/components/market/CategoryColorBadge'
 import { fetchMarketKpis, type DevelopmentKpis } from '@/services/marketKpiService'
 import { DevKpiCell } from '@/components/market/DevKpiCell'
+import { McmvFaixaBadge } from '@/components/market/McmvFaixaBadge'
+import { useMcmvLimitsMap, municipalityKey } from '@/hooks/use-mcmv-limits'
+import { classifyMcmvFaixa } from '@/lib/mcmvFaixa'
 import { formatDeliveryDate } from '@/lib/formatters'
 
 interface MarketIntelligenceViewProps {
@@ -209,6 +216,19 @@ export function MarketIntelligenceView({
     })
     return map
   }, [salesTables])
+
+  // Enquadramento MCMV de TODOS os empreendimentos: preço médio de tabela da
+  // versão vigente × tetos do município (Tabela de Municípios importada)
+  const mcmvLimits = useMcmvLimitsMap(developments)
+  const mcmvByDevId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof classifyMcmvFaixa>>()
+    developments.forEach((dev) => {
+      const summary = computeDevelopmentPriceSummary(tablesByDevId.get(dev.id) || [])
+      const limits = mcmvLimits.get(municipalityKey(dev.city, dev.state))
+      map.set(dev.id, classifyMcmvFaixa(summary?.tableAvg ?? 0, limits))
+    })
+    return map
+  }, [developments, tablesByDevId, mcmvLimits])
 
   // Salvar empreendimento (novo ou edição)
   const handleSaveDevelopment = async (data: Partial<Development>) => {
@@ -703,6 +723,14 @@ export function MarketIntelligenceView({
                                 un)
                               </div>
                             )}
+                            {(() => {
+                              const mcmv = mcmvByDevId.get(dev.id)
+                              return mcmv ? (
+                                <div className="mt-1">
+                                  <McmvFaixaBadge classification={mcmv} />
+                                </div>
+                              ) : null
+                            })()}
                           </TableCell>
 
                           {/* Tipologias (Etapa 1 Mercado v2) */}

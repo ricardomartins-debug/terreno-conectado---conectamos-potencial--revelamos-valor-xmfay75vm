@@ -59,6 +59,8 @@ import { useRealtime } from '@/hooks/use-realtime'
 import { buildRegionAverages, type RegionAverageMarker } from '@/services/regionAveragesService'
 import { regionAvgIcon, regionAvgPopupHtml, REGION_AVG_MARKER_CLASS } from './RegionAvgMarkers'
 import { RegionAvgControl } from './RegionAvgControl'
+import { useMcmvLimitsMap, municipalityKey } from '@/hooks/use-mcmv-limits'
+import { classifyMcmvFaixa } from '@/lib/mcmvFaixa'
 import {
   Dialog,
   DialogContent,
@@ -813,6 +815,9 @@ export function MapView({
     return map
   }, [marketTables])
 
+  // Tetos MCMV dos municípios dos empreendimentos (enquadramento pelo preço médio)
+  const mcmvLimits = useMcmvLimitsMap(marketDevelopments)
+
   // Categoria de produto principal do empreendimento (mais frequente na versão vigente)
   const devMainCategoryMap = useMemo(() => {
     const map = new Map<string, string>()
@@ -1108,6 +1113,24 @@ export function MapView({
             ? `${areasHtml}<div style="font-size:11px; color:#8c8c8c; font-style:italic;">sem tabela de preços</div>`
             : `<div style="font-size:11px; color:#8c8c8c; font-style:italic;">sem tabela</div>`
 
+        // Enquadramento MCMV: SEMPRE pelo preço médio × teto do município
+        const mcmv = hasPrice
+          ? classifyMcmvFaixa(
+              priceSummary!.tableAvg,
+              mcmvLimits.get(municipalityKey(dev.city, dev.state)),
+            )
+          : null
+        const mcmvHtml = mcmv
+          ? `<div style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:11px; color:#595959;">
+              <span>Enquadramento MCMV:</span>
+              <strong style="color:#1C1C1C;">${escapeHtml(
+                mcmv.faixa === 'Acima do MCMV'
+                  ? 'acima do teto'
+                  : `${mcmv.faixa} (teto ${fmtBrl(mcmv.teto)})`,
+              )}</strong>
+            </div>`
+          : ''
+
         const popupHtml = `
           <div style="padding:12px 14px; min-width:230px; font-family:sans-serif; background:#FFFFFF; color:#1C1C1C; border-radius:12px; border:1px solid rgba(28,28,28,0.12); box-shadow:0 8px 24px rgba(28,28,28,0.12);">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px;">
@@ -1133,6 +1156,7 @@ export function MapView({
             ${datesHtml ? `<div style="display:flex; flex-direction:column; gap:3px; font-size:11px; color:#595959; margin-bottom:6px;">${datesHtml}</div>` : ''}
             <div style="display:flex; flex-direction:column; gap:3px; font-size:11px; color:#595959; margin-bottom:8px; border-top:1px solid rgba(28,28,28,0.08); padding-top:6px;">
               ${rangeHtml}
+              ${mcmvHtml}
             </div>
             <div style="display:flex; gap:6px;">
               <button id="btn-popup-dev-intel-${dev.id}" type="button" style="display:flex; align-items:center; justify-content:center; gap:6px; width:100%; background:#B4552D; color:#ffffff; border:none; border-radius:6px; padding:6px 10px; font-size:11px; font-weight:600; cursor:pointer;">
@@ -1171,6 +1195,7 @@ export function MapView({
     devCategoriesMap,
     devMainCategoryMap,
     devPriceSummaryMap,
+    mcmvLimits,
     mapReady,
     onSelectDevelopment,
     canDragDevPins,
