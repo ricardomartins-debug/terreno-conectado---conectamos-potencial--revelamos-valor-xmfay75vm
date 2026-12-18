@@ -59,6 +59,10 @@ import { useRealtime } from '@/hooks/use-realtime'
 import { buildRegionAverages, type RegionAverageMarker } from '@/services/regionAveragesService'
 import { regionAvgIcon, regionAvgPopupHtml, REGION_AVG_MARKER_CLASS } from './RegionAvgMarkers'
 import { RegionAvgControl } from './RegionAvgControl'
+import { ZoningLayerControl } from './ZoningLayerControl'
+import { addIppulZoningLayer, type IppulZoningLayerHandle } from './ippulZoningLayer'
+import type { IppulMapLayerId } from '@/lib/ippul'
+import { zoningService } from '@/services/zoningService'
 import { useMcmvLimitsMap, municipalityKey } from '@/hooks/use-mcmv-limits'
 import { classifyMcmvFaixa } from '@/lib/mcmvFaixa'
 import { formatMcmvVigencia } from '@/components/market/McmvFaixaBadge'
@@ -116,7 +120,8 @@ export function MapView({
   focusTarget,
   onFocusTargetConsumed,
 }: MapViewProps) {
-  const { canEdit, isPartner } = useAuth()
+  const { canEdit, isPartner, user, isMaster } = useAuth()
+  const isAdminUser = !isPartner && (user?.role === 'admin' || isMaster)
   const canDraw = canEdit && !isPartner
 
   const containerRef = useRef<HTMLDivElement>(null)
@@ -153,6 +158,10 @@ export function MapView({
   const [marketTables, setMarketTables] = useState<DevelopmentSalesTable[]>([])
   const [showDevelopments, setShowDevelopments] = useState(true)
   const [showRegionAverages, setShowRegionAverages] = useState(true)
+  // Camada de zoneamento do IPPUL (Londrina): desligada por padrão
+  const [showZoning, setShowZoning] = useState(false)
+  const [zoningLayerId, setZoningLayerId] = useState<IppulMapLayerId>(0)
+  const zoningHandleRef = useRef<IppulZoningLayerHandle | null>(null)
   const [selectedDevCategory, setSelectedDevCategory] = useState<string>('all')
 
   // ---- Arraste do alfinete de empreendimento (correção de posição) ----
@@ -239,6 +248,61 @@ export function MapView({
       setMapReady(false)
     }
   }, [])
+
+  // ---- Camada de zoneamento do IPPUL + zona do ponto clicado ----
+  useEffect(() => {
+    const map = mapRef.current
+    if (!mapReady || !map || !showZoning) return
+    let cancelled = false
+    let onClick: ((ev: L.LeafletMouseEvent) => void) | null = null
+    void import('leaflet').then((Lmod) => {
+      const Lm = ((Lmod as any).default ?? Lmod) as typeof L
+      if (cancelled) return
+      zoningHandleRef.current = addIppulZoningLayer(Lm, map, zoningLayerId)
+      onClick = (ev) => {
+        // Não interfere no desenho/medição
+        if ((map as any).pm?.globalDrawModeEnabled?.()) return
+        const popup = Lm.popup()
+          .setLatLng(ev.latlng)
+          .setContent('<div style="font-size:12px">Consultando zoneamento…</div>')
+          .openOn(map)
+        zoningService
+          .identify(ev.latlng.lat, ev.latlng.lng)
+          .then((r) => {
+            const esc = (t: string) =>
+              t.replace(
+                /[&<>"]/g,
+                (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!,
+              )
+            const zona =
+              r.zoneamento === undefined
+                ? 'Não foi possível consultar'
+                : r.zoneamento
+                  ? `${r.zoneamento.zona} · ${r.zoneamento.descricao || 'Não informado'}`
+                  : 'Fora da cobertura do IPPUL (Londrina)'
+            const macro =
+              r.macrozona === undefined
+                ? 'Não foi possível consultar'
+                : r.macrozona
+                  ? `${r.macrozona.sigla} · ${r.macrozona.nome || 'Não informado'}`
+                  : 'Não informado'
+            popup.setContent(
+              `<div style="font-size:12px;line-height:1.5"><strong>Zona:</strong> ${esc(zona)}<br/><strong>Macrozona:</strong> ${esc(macro)}<div style="font-size:10px;color:#8c8c8c;margin-top:4px">IPPUL / Prefeitura de Londrina — informativo</div></div>`,
+            )
+          })
+          .catch(() =>
+            popup.setContent('<div style="font-size:12px">Não foi possível consultar agora.</div>'),
+          )
+      }
+      map.on('click', onClick)
+    })
+    return () => {
+      cancelled = true
+      if (onClick) map.off('click', onClick)
+      zoningHandleRef.current?.remove()
+      zoningHandleRef.current = null
+    }
+  }, [mapReady, showZoning, zoningLayerId])
 
   // ---- Recalcular tamanho ao voltar para a aba (remount) / redimensionamento ----
   useEffect(() => {
@@ -543,7 +607,7 @@ export function MapView({
     if (!info || !landId) return
     try {
       setSavingFeature(true)
-      await geoService.features.create({
+      const saved = await geoService.features.create({
         land_id: landId,
         geom_type: normalizeGeomType(info.feature.geometry.type),
         geometry: info.feature.geometry,
@@ -555,6 +619,13 @@ export function MapView({
       })
       setSaveDialog({ open: false, info: null })
       void reloadGeo()
+      // Polígono novo do terreno: consulta o zoneamento do IPPUL em segundo plano
+      const gt = info.feature.geometry.type
+      if (gt === 'Polygon' || gt === 'MultiPolygon') {
+        zoningService
+          .query(landId, { source: 'geo_feature', feature_id: saved.id, label })
+          .catch((err) => console.warn('Consulta de zoneamento não concluída:', err))
+      }
     } catch (e: any) {
       console.error(e)
       setImportMsg(`Falha ao salvar a área delimitada: ${e?.message || e}`)
@@ -1584,6 +1655,14 @@ export function MapView({
             onToggleVisible={() => setShowRegionAverages((v) => !v)}
             regionsCount={regionAverages.length}
             developmentsCount={regionAverages.reduce((acc, ra) => acc + ra.developmentsCount, 0)}
+          />
+          {/* Camada de zoneamento oficial (IPPUL / Londrina) */}
+          <ZoningLayerControl
+            visible={showZoning}
+            onToggleVisible={() => setShowZoning((v) => !v)}
+            layerId={zoningLayerId}
+            onSelectLayer={setZoningLayerId}
+            canBackfill={isAdminUser}
           />
 
           <div className="flex items-center h-10 p-1 rounded-xl bg-brand-papel-light/95 backdrop-blur border border-brand-line shadow-md">

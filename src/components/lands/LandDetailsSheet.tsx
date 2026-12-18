@@ -29,6 +29,7 @@ import { LandHistoryTab } from './LandHistoryTab'
 import { LandEmailHistoryTab } from './LandEmailHistoryTab'
 import { LandTasksTab } from './LandTasksTab'
 import { LandVisualizationTab } from './visualization/LandVisualizationTab'
+import { LandZoningCard } from './LandZoningCard'
 import { Wand2 } from 'lucide-react'
 import { LandAgendaSection } from '@/components/agenda/LandAgendaSection'
 import { useAuth } from '@/contexts/AuthContext'
@@ -544,6 +545,9 @@ export function LandDetailsSheet({
                   </div>
                 )}
               </div>
+
+              {/* Zoneamento oficial (IPPUL / Londrina) pelo polígono do terreno */}
+              <LandZoningCard landId={land.id} canQuery={canEdit && !isPartner} />
 
               {/* Proprietários Cadastrados (Protegido: Parceiro NÃO vê CPF/CNPJ nem contatos sensíveis) */}
               <div className="p-4 bg-white border border-slate-200 rounded-xl space-y-3">
