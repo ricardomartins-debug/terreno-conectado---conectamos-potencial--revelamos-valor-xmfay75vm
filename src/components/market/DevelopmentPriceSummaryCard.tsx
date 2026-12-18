@@ -3,6 +3,7 @@ import type { DevelopmentPriceSummary } from '@/services/developmentService'
 import type { McmvClassification } from '@/lib/mcmvFaixa'
 import { formatCurrency, formatCurrencyCompact } from '@/lib/formatters'
 import { TABLE_VALIDITY_DAYS } from '@/lib/salesTableValidity'
+import { formatMcmvVigencia } from '@/components/market/McmvFaixaBadge'
 
 /** Enquadramento MCMV pelo preço médio (tetos da Tabela de Municípios). */
 export interface McmvInfo {
@@ -32,7 +33,13 @@ function McmvRow({ mcmv }: { mcmv: McmvInfo }) {
   else if (c.faixa === 'Acima do MCMV')
     text = `Acima do MCMV: preço médio ${formatCurrency(c.precoMedio)} acima do teto da Faixa 4 em ${mcmv.municipalityLabel}.`
   else
-    text = `${c.faixa}: preço médio ${formatCurrency(c.precoMedio)} ≤ teto ${formatCurrency(c.teto)} em ${mcmv.municipalityLabel}.`
+    text = `${c.faixa}: preço médio ${formatCurrency(c.precoMedio)} ≤ teto ${formatCurrency(c.teto)} em ${mcmv.municipalityLabel}${c.porVoto28 ? ' (Voto CCFGTS 28/2026)' : ''}.`
+  if (c && !mcmv.stale && !mcmv.loading && c.mudancaPrevista) {
+    const m = c.mudancaPrevista
+    text += ` A partir de ${formatMcmvVigencia(m.vigencia)} (Voto 28/2026): ${
+      m.faixa === 'Acima do MCMV' ? 'acima do teto' : `${m.faixa}, teto ${formatCurrency(m.teto)}`
+    }.`
+  }
   return (
     <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
       <Landmark className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />

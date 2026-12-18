@@ -11,6 +11,9 @@ export interface MunicipalityRecord {
   mcmv_faixa2_limit: number
   mcmv_faixa3_limit: number
   mcmv_faixa4_limit: number
+  mcmv_recorte?: string
+  mcmv_grupo?: number
+  mcmv_periodo?: string
 }
 
 export interface MunicipalityListResult {
@@ -162,6 +165,9 @@ export async function importMunicipalities(
     mcmv_faixa2_limit: number
     mcmv_faixa3_limit: number
     mcmv_faixa4_limit: number
+    mcmv_recorte?: string
+    mcmv_grupo?: number
+    mcmv_periodo?: string
   }[],
   onProgress?: (done: number, total: number) => void,
 ): Promise<MunicipalityImportSummary> {

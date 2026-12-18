@@ -1,6 +1,12 @@
 import type { McmvClassification } from '@/lib/mcmvFaixa'
 import { formatCurrency } from '@/lib/formatters'
 
+/** "2027-01-01" → "01/01/2027" */
+export function formatMcmvVigencia(iso: string): string {
+  const [y, m, d] = iso.split('-')
+  return `${d}/${m}/${y}`
+}
+
 const STYLES: Record<McmvClassification['faixa'], string> = {
   'Faixa 2':
     'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
@@ -14,17 +20,33 @@ const STYLES: Record<McmvClassification['faixa'], string> = {
 
 /** Selo do enquadramento MCMV (pelo preço médio de tabela). */
 export function McmvFaixaBadge({ classification }: { classification: McmvClassification }) {
-  const { faixa, teto, precoMedio } = classification
-  const title =
+  const { faixa, teto, precoMedio, porVoto28, mudancaPrevista } = classification
+  const base =
     faixa === 'Acima do MCMV'
       ? `Preço médio ${formatCurrency(precoMedio)} acima do teto da Faixa 4 do município`
-      : `Preço médio ${formatCurrency(precoMedio)} ≤ teto ${formatCurrency(teto)} (Tabela de Municípios)`
+      : `Preço médio ${formatCurrency(precoMedio)} ≤ teto ${formatCurrency(teto)} (${
+          porVoto28 ? 'Voto CCFGTS 28/2026' : 'Tabela de Municípios'
+        })`
+  const mudaFaixa = !!mudancaPrevista && mudancaPrevista.faixa !== faixa
+  const title = mudancaPrevista
+    ? `${base}. A partir de ${formatMcmvVigencia(mudancaPrevista.vigencia)} (Voto 28/2026): ${
+        mudancaPrevista.faixa === 'Acima do MCMV'
+          ? 'acima do teto'
+          : `${mudancaPrevista.faixa}, teto ${formatCurrency(mudancaPrevista.teto)}`
+      }.`
+    : base
   return (
     <span
       title={title}
       className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap ${STYLES[faixa]}`}
     >
       MCMV {faixa === 'Acima do MCMV' ? 'acima do teto' : faixa}
+      {mudaFaixa && (
+        <span className="ml-1 font-normal opacity-80">
+          → {mudancaPrevista!.faixa === 'Acima do MCMV' ? 'acima' : mudancaPrevista!.faixa} em{' '}
+          {mudancaPrevista!.vigencia.slice(0, 4)}
+        </span>
+      )}
     </span>
   )
 }

@@ -29,6 +29,12 @@ export interface MunicipalityParsedRow {
   mcmv_faixa2_limit: number
   mcmv_faixa3_limit: number
   mcmv_faixa4_limit: number
+  /** Recorte MCMV (A–D) — coluna CO_RECORTE da Tabela oficial */
+  mcmv_recorte?: string
+  /** Grupo regional MCMV (1–4) — coluna CO_GRUPO_REGIONAL */
+  mcmv_grupo?: number
+  /** Período da tabela (AAAAMMDD) — coluna CO_PERIODO */
+  mcmv_periodo?: string
 }
 
 export interface MunicipalityFilePreview {
@@ -293,6 +299,12 @@ export function buildMunicipalityPreview(
   const headers = Array.from({ length: width }, (_, i) => (headerLine[i] || '').trim())
   const dataRows = grid.slice(safeIdx + 1)
 
+  // Colunas oficiais sem mapeamento manual (só existem na Tabela de Municípios)
+  const normHeaders = headers.map((h) => normalizeHeader(h))
+  const recorteIdx = normHeaders.indexOf('co_recorte')
+  const grupoIdx = normHeaders.indexOf('co_grupo_regional')
+  const periodoIdx = normHeaders.indexOf('co_periodo')
+
   const validRows: MunicipalityParsedRow[] = []
   const invalidSamples: { row: number; reason: string }[] = []
   let invalidCount = 0
@@ -327,6 +339,14 @@ export function buildMunicipalityPreview(
       mcmv_faixa2_limit: faixa2,
       mcmv_faixa3_limit: faixa3,
       mcmv_faixa4_limit: faixa4,
+      mcmv_recorte:
+        recorteIdx >= 0
+          ? String(row[recorteIdx] || '')
+              .trim()
+              .toUpperCase()
+          : '',
+      mcmv_grupo: grupoIdx >= 0 ? Math.round(parseFlexibleNumber(row[grupoIdx])) || 0 : 0,
+      mcmv_periodo: periodoIdx >= 0 ? String(row[periodoIdx] || '').replace(/\D/g, '') : '',
     })
   })
 

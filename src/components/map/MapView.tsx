@@ -61,6 +61,7 @@ import { regionAvgIcon, regionAvgPopupHtml, REGION_AVG_MARKER_CLASS } from './Re
 import { RegionAvgControl } from './RegionAvgControl'
 import { useMcmvLimitsMap, municipalityKey } from '@/hooks/use-mcmv-limits'
 import { classifyMcmvFaixa } from '@/lib/mcmvFaixa'
+import { formatMcmvVigencia } from '@/components/market/McmvFaixaBadge'
 import {
   Dialog,
   DialogContent,
@@ -1140,7 +1141,17 @@ export function MapView({
                   ? 'acima do teto'
                   : `${mcmv.faixa} (teto ${fmtBrl(mcmv.teto)})`,
               )}</strong>
-            </div>`
+            </div>${
+              mcmv.mudancaPrevista
+                ? `<div style="font-size:10px; color:#8c8c8c;">${escapeHtml(
+                    `A partir de ${formatMcmvVigencia(mcmv.mudancaPrevista.vigencia)} (Voto 28/2026): ${
+                      mcmv.mudancaPrevista.faixa === 'Acima do MCMV'
+                        ? 'acima do teto'
+                        : `${mcmv.mudancaPrevista.faixa}, teto ${fmtBrl(mcmv.mudancaPrevista.teto)}`
+                    }`,
+                  )}</div>`
+                : ''
+            }`
           : ''
 
         const popupHtml = `

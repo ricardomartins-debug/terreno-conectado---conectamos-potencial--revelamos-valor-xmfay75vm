@@ -91,6 +91,9 @@ routerAdd('GET', '/backend/v1/municipalities/list', (e) => {
       mcmv_faixa2_limit: r.getFloat('mcmv_faixa2_limit'),
       mcmv_faixa3_limit: r.getFloat('mcmv_faixa3_limit'),
       mcmv_faixa4_limit: r.getFloat('mcmv_faixa4_limit'),
+      mcmv_recorte: r.getString('mcmv_recorte'),
+      mcmv_grupo: r.getInt('mcmv_grupo'),
+      mcmv_periodo: r.getString('mcmv_periodo'),
     })
   }
 
@@ -142,6 +145,16 @@ routerAdd('POST', '/backend/v1/municipalities/import', (e) => {
     const faixa2 = Number(String(raw.mcmv_faixa2_limit || '0').replace(',', '.')) || 0
     const faixa3 = Number(String(raw.mcmv_faixa3_limit || '0').replace(',', '.')) || 0
     const faixa4 = Number(String(raw.mcmv_faixa4_limit || '0').replace(',', '.')) || faixa4Default
+    // Recorte (A–D), grupo regional (1–4) e período (AAAAMMDD) da Tabela oficial;
+    // vazios quando a planilha não traz as colunas.
+    const recorteRaw = String(raw.mcmv_recorte || '')
+      .trim()
+      .toUpperCase()
+    const recorte = /^[A-D]$/.test(recorteRaw) ? recorteRaw : ''
+    const grupoRaw = parseInt(String(raw.mcmv_grupo || '0'), 10) || 0
+    const grupo = grupoRaw >= 1 && grupoRaw <= 4 ? grupoRaw : 0
+    const periodoRaw = String(raw.mcmv_periodo || '').trim()
+    const periodo = /^\d{8}$/.test(periodoRaw) ? periodoRaw : ''
 
     if (!name || !uf || uf.length > 2) {
       errorCount++
@@ -171,6 +184,9 @@ routerAdd('POST', '/backend/v1/municipalities/import', (e) => {
         existing.set('mcmv_faixa2_limit', faixa2)
         existing.set('mcmv_faixa3_limit', faixa3)
         existing.set('mcmv_faixa4_limit', faixa4)
+        existing.set('mcmv_recorte', recorte)
+        existing.set('mcmv_grupo', grupo)
+        existing.set('mcmv_periodo', periodo)
         e.app.save(existing)
         updatedCount++
       } else {
@@ -181,6 +197,9 @@ routerAdd('POST', '/backend/v1/municipalities/import', (e) => {
         rec.set('mcmv_faixa2_limit', faixa2)
         rec.set('mcmv_faixa3_limit', faixa3)
         rec.set('mcmv_faixa4_limit', faixa4)
+        rec.set('mcmv_recorte', recorte)
+        rec.set('mcmv_grupo', grupo)
+        rec.set('mcmv_periodo', periodo)
         e.app.save(rec)
         createdCount++
       }
