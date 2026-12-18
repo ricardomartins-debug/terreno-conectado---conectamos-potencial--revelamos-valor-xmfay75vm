@@ -41,6 +41,9 @@ export interface SalesUnitItem {
   unit_identifier?: string // ex: "Torre A - 104"
   status?: UnitStatus
   notes?: string
+  // Quantas unidades esta linha representa (tabelas por tipologia/estoque).
+  // Ausente = 1 unidade. É o peso da linha na média ponderada.
+  quantity?: number
 }
 
 export interface DevelopmentSalesTable {
@@ -60,13 +63,14 @@ export interface DevelopmentSalesTable {
 
 // Estatísticas agregadas calculadas por tipo de preço (Tabela, Promocional, Vendido)
 export interface MetricSummary {
-  count: number // contagem de amostras válidas
+  count: number // unidades com preço (soma das quantidades) — base da média de valor
+  sqmCount: number // unidades com preço e área — base do R$/m²
   developmentsCount: number // quantidade de empreendimentos distintos
-  avgSqm: number // média por m²
+  avgSqm: number // média por m² ponderada pelas unidades
   medianSqm: number // mediana por m²
   minSqm: number // mínimo por m²
   maxSqm: number // máximo por m²
-  avgTotal: number // média de valor total
+  avgTotal: number // média de valor total ponderada pelas unidades
 }
 
 export interface CategoryRegionAnalysis {

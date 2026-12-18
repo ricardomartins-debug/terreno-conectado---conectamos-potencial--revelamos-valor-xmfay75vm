@@ -1,7 +1,8 @@
-import { TrendingUp, Home, Tag, Hash, Ruler, Landmark } from 'lucide-react'
+import { TrendingUp, Home, Tag, Hash, Ruler, Landmark, AlertTriangle } from 'lucide-react'
 import type { DevelopmentPriceSummary } from '@/services/developmentService'
 import type { McmvClassification } from '@/lib/mcmvFaixa'
 import { formatCurrency, formatCurrencyCompact } from '@/lib/formatters'
+import { TABLE_VALIDITY_DAYS } from '@/lib/salesTableValidity'
 
 /** Enquadramento MCMV pelo preço médio (tetos da Tabela de Municípios). */
 export interface McmvInfo {
@@ -10,6 +11,8 @@ export interface McmvInfo {
   /** null quando o município não foi encontrado na base importada */
   classification: McmvClassification | null
   loading?: boolean
+  /** última tabela com mais de 90 dias: sem enquadramento */
+  stale?: boolean
 }
 
 interface DevelopmentPriceSummaryCardProps {
@@ -21,7 +24,9 @@ interface DevelopmentPriceSummaryCardProps {
 function McmvRow({ mcmv }: { mcmv: McmvInfo }) {
   const c = mcmv.classification
   let text: string
-  if (mcmv.loading) text = `Buscando tetos MCMV de ${mcmv.municipalityLabel}…`
+  if (mcmv.stale)
+    text = `sem enquadramento — a última tabela tem mais de ${TABLE_VALIDITY_DAYS} dias.`
+  else if (mcmv.loading) text = `Buscando tetos MCMV de ${mcmv.municipalityLabel}…`
   else if (!c)
     text = `Sem tetos MCMV para ${mcmv.municipalityLabel} — importe a Tabela de Municípios.`
   else if (c.faixa === 'Acima do MCMV')
@@ -38,9 +43,10 @@ function McmvRow({ mcmv }: { mcmv: McmvInfo }) {
 }
 
 /**
- * Resumo de valores do empreendimento (versão vigente da tabela), exibido no
- * topo da Tabela de Vendas. Reutiliza o cálculo da Análise de Mercado
- * (computeMetricSummary) via computeDevelopmentPriceSummary.
+ * Resumo de valores do empreendimento (última tabela de preço/estoque),
+ * exibido no topo da Tabela de Vendas. Médias ponderadas pelas unidades,
+ * mesmo cálculo da Análise de Mercado (computeDevelopmentPriceSummary).
+ * Tabela com mais de 90 dias aparece como histórico, fora dos cálculos.
  */
 export function DevelopmentPriceSummaryCard({
   summary,
@@ -88,6 +94,18 @@ export function DevelopmentPriceSummaryCard({
         </span>
       </div>
 
+      {summary.isStale && (
+        <div className="mb-2 flex items-center gap-1.5 rounded-md border border-amber-300/70 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+          <span>
+            Tabela vencida
+            {summary.tableAgeDays !== null ? ` (${summary.tableAgeDays} dias)` : ' (sem data)'}:
+            valores só como histórico. Fica fora das médias de mercado e do enquadramento MCMV até
+            chegar uma tabela com no máximo {TABLE_VALIDITY_DAYS} dias.
+          </span>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         {/* Valor médio de tabela */}
         <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2">
@@ -115,7 +133,7 @@ export function DevelopmentPriceSummaryCard({
               : '—'}
           </div>
           <div className="text-[10px] text-slate-400 mt-0.5">
-            de {summary.tableCount} unidade(s)
+            de {summary.tableSqmCount} unidade(s) com área
           </div>
         </div>
 
@@ -144,7 +162,8 @@ export function DevelopmentPriceSummaryCard({
               {formatCurrency(summary.soldAvg)}
             </div>
             <div className="text-[10px] text-emerald-600/80 dark:text-emerald-500/80 mt-0.5">
-              {formatCurrencyCompact(summary.soldAvg)}/m² • de {summary.soldCount} unidade(s)
+              {summary.soldAvgSqm > 0 ? `${formatCurrencyCompact(summary.soldAvgSqm)}/m² • ` : ''}
+              de {summary.soldCount} unidade(s)
             </div>
           </div>
         ) : (

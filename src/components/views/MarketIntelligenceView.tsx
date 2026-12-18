@@ -217,15 +217,16 @@ export function MarketIntelligenceView({
     return map
   }, [salesTables])
 
-  // Enquadramento MCMV de TODOS os empreendimentos: preço médio de tabela da
-  // versão vigente × tetos do município (Tabela de Municípios importada)
+  // Enquadramento MCMV de TODOS os empreendimentos: preço médio (ponderado
+  // pelas unidades) da última tabela × tetos do município. Tabela com mais de
+  // 90 dias não enquadra.
   const mcmvLimits = useMcmvLimitsMap(developments)
   const mcmvByDevId = useMemo(() => {
     const map = new Map<string, ReturnType<typeof classifyMcmvFaixa>>()
     developments.forEach((dev) => {
       const summary = computeDevelopmentPriceSummary(tablesByDevId.get(dev.id) || [])
       const limits = mcmvLimits.get(municipalityKey(dev.city, dev.state))
-      map.set(dev.id, classifyMcmvFaixa(summary?.tableAvg ?? 0, limits))
+      map.set(dev.id, summary?.isStale ? null : classifyMcmvFaixa(summary?.tableAvg ?? 0, limits))
     })
     return map
   }, [developments, tablesByDevId, mcmvLimits])

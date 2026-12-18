@@ -17,6 +17,7 @@ export interface ColumnMapping {
   status: number // índice do status
   block?: number // índice da coluna BLOCO/TORRE (opcional)
   development?: number // índice da coluna EMPREENDIMENTO (opcional)
+  quantity?: number // índice da coluna QTD/QUANTIDADE (unidades por linha, opcional)
 }
 
 /**
@@ -334,6 +335,7 @@ export function guessColumnMapping(headers: string[]): ColumnMapping {
     status: -1,
     block: -1,
     development: -1,
+    quantity: -1,
   }
 
   let avaliacaoIdx = -1
@@ -412,6 +414,12 @@ export function guessColumnMapping(headers: string[]): ColumnMapping {
       // (ex.: Barra Home "TORRE | UNIDADE" → A + A-1504).
       mapping.block = idx
     } else if (
+      mapping.quantity === -1 &&
+      (/^(qtd|qtde|quant)/.test(nh) || nh.includes('quantidade') || nh === 'estoque')
+    ) {
+      // Unidades que a linha representa (tabela por tipologia/estoque)
+      mapping.quantity = idx
+    } else if (
       mapping.unit_identifier === -1 &&
       (nh.includes('unidade') ||
         nh.includes('apto') ||
@@ -469,6 +477,9 @@ export function convertRowsToUnits(
       blockVal && !unitAlreadyHasBlock
         ? `Bloco ${blockVal} - ${rawUnitId || `Unidade ${rowIdx + 1}`}`
         : rawUnitId || `Unidade ${rowIdx + 1}`
+    const rawQty =
+      mapping.quantity !== undefined ? parseFlexibleNumber(getVal(mapping.quantity)) : 0
+    const quantity = Number.isInteger(rawQty) && rawQty > 0 ? rawQty : 1
     const rawStatus = getVal(mapping.status)
     const normStatus = normalizeHeader(rawStatus)
 
@@ -508,6 +519,7 @@ export function convertRowsToUnits(
         unit_identifier: fullUnitId,
         status,
         notes: developmentVal || fallbackDev || undefined,
+        quantity: quantity > 1 ? quantity : undefined,
       })
     }
   })

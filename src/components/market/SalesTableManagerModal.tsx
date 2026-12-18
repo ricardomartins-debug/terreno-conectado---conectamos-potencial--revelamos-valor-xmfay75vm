@@ -119,7 +119,10 @@ export function SalesTableManagerModal({
     return {
       municipalityLabel: label,
       loading: municipalityLoading,
-      classification: classifyMcmvFaixa(priceSummary?.tableAvg ?? 0, municipality),
+      stale: !!priceSummary?.isStale,
+      classification: priceSummary?.isStale
+        ? null
+        : classifyMcmvFaixa(priceSummary?.tableAvg ?? 0, municipality),
     }
   }, [development.city, development.state, municipality, municipalityLoading, priceSummary])
 

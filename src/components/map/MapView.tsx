@@ -909,10 +909,16 @@ export function MapView({
 
         // Resumo de preços (versão vigente) — mesmo cálculo da Análise de Mercado
         const priceSummary = devPriceSummaryMap.get(dev.id) ?? null
-        const hasPrice = (priceSummary?.tableCount ?? 0) > 0
+        // Última tabela com mais de 90 dias: fora dos cálculos (selo "vencida")
+        const isStaleTable = !!priceSummary?.isStale
+        const hasPrice = (priceSummary?.tableCount ?? 0) > 0 && !isStaleTable
         const badgeText = hasPrice
-          ? `${Math.round(priceSummary!.tableAvgSqm).toLocaleString('pt-BR')}\u00A0R$/m²`
-          : 'sem tabela'
+          ? priceSummary!.tableAvgSqm > 0
+            ? `${Math.round(priceSummary!.tableAvgSqm).toLocaleString('pt-BR')}\u00A0R$/m²`
+            : formatCurrencyCompact(priceSummary!.tableAvg)
+          : isStaleTable
+            ? 'tabela vencida'
+            : 'sem tabela'
 
         // Ícone customizado de empreendimento: pin com badge de R$/m².
         // Área de clique maior que o visual: o wrapper tem pointer-events:none
@@ -1109,9 +1115,15 @@ export function MapView({
               <strong style="color:#B4552D;">${escapeHtml(fmtSqm(priceSummary!.tableAvgSqm))}</strong>
             </div>
             ${areasHtml}`
-          : areasHtml
-            ? `${areasHtml}<div style="font-size:11px; color:#8c8c8c; font-style:italic;">sem tabela de preços</div>`
-            : `<div style="font-size:11px; color:#8c8c8c; font-style:italic;">sem tabela</div>`
+          : isStaleTable
+            ? `${areasHtml}<div style="font-size:11px; color:#B45309; font-style:italic;">tabela vencida (${escapeHtml(
+                priceSummary!.tableAgeDays !== null
+                  ? `${priceSummary!.tableAgeDays} dias`
+                  : 'sem data',
+              )}): fora das médias e do MCMV</div>`
+            : areasHtml
+              ? `${areasHtml}<div style="font-size:11px; color:#8c8c8c; font-style:italic;">sem tabela de preços</div>`
+              : `<div style="font-size:11px; color:#8c8c8c; font-style:italic;">sem tabela</div>`
 
         // Enquadramento MCMV: SEMPRE pelo preço médio × teto do município
         const mcmv = hasPrice
